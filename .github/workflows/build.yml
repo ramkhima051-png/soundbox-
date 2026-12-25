@@ -18,10 +18,11 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Remove stray root java folder if present
+        run: |
+          rm -rf java
 
-      - name: Prepare Gradle Project
+      - name: Prepare Android project
         run: |
           mkdir -p app/src/main/java/com/khimaram/soundbox app/src/main/res/values gradle/wrapper
 
@@ -91,12 +92,14 @@ jobs:
           android.useAndroidX=true
           EOF
 
-      - name: Setup Gradle Wrapper
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build Debug APK
         run: |
-          gradle assembleDebug --no-daemon --offline || gradle assembleDebug --no-daemon
+          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          gradle assembleDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
