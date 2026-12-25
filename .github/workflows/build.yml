@@ -18,70 +18,72 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Create Gradle project if missing
+      - name: Verify Android SDK
         run: |
-          if [ ! -f "gradlew" ]; then
-            mkdir -p app/src/main/java/com/khimaram/soundbox app/src/main/res/values
-            cat << 'EOF' > settings.gradle
-            rootProject.name = "KhimaRamSoundbox"
-            include ':app'
-            EOF
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          ls -la "$ANDROID_HOME" || true
 
-            cat << 'EOF' > build.gradle
-            plugins {
-                id 'com.android.application' version '8.2.2' apply false
-                id 'org.jetbrains.kotlin.android' version '1.9.22' apply false
-            }
-            EOF
+      - name: Prepare Gradle Project
+        run: |
+          mkdir -p app/src/main/java/com/khimaram/soundbox app/src/main/res/values gradle/wrapper
 
-            cat << 'EOF' > app/build.gradle
-            plugins {
-                id 'com.android.application'
-                id 'org.jetbrains.kotlin.android'
-            }
-            android {
-                namespace 'com.khimaram.soundbox'
-                compileSdk 34
-                defaultConfig {
-                    applicationId "com.khimaram.soundbox"
-                    minSdk 24
-                    targetSdk 34
-                    versionCode 1
-                    versionName "1.0"
-                }
-                compileOptions {
-                    sourceCompatibility JavaVersion.VERSION_17
-                    targetCompatibility JavaVersion.VERSION_17
-                }
-                kotlinOptions {
-                    jvmTarget = '17'
-                }
-            }
-            dependencies {
-                implementation 'androidx.core:core-ktx:1.12.0'
-                implementation 'androidx.appcompat:appcompat:1.6.1'
-            }
-            EOF
+          cat << 'EOF' > settings.gradle
+          rootProject.name = "KhimaRamSoundbox"
+          include ':app'
+          EOF
 
-            cat << 'EOF' > app/src/main/res/values/strings.xml
-            <resources>
-                <string name="app_name">खीमा राम साउंडबॉक्स</string>
-            </resources>
-            EOF
+          cat << 'EOF' > build.gradle
+          plugins {
+              id 'com.android.application' version '8.2.2' apply false
+              id 'org.jetbrains.kotlin.android' version '1.9.22' apply false
+          }
+          EOF
 
-            cat << 'EOF' > gradle/wrapper/gradle-wrapper.properties
-            distributionBase=GRADLE_USER_HOME
-            distributionPath=wrapper/dists
-            distributionUrl=https\://services.gradle.org/distributions/gradle-8.2-bin.zip
-            zipStoreBase=GRADLE_USER_HOME
-            zipStorePath=wrapper/dists
-            EOF
-          fi
+          cat << 'EOF' > app/build.gradle
+          plugins {
+              id 'com.android.application'
+              id 'org.jetbrains.kotlin.android'
+          }
+          android {
+              namespace 'com.khimaram.soundbox'
+              compileSdk 34
+              defaultConfig {
+                  applicationId "com.khimaram.soundbox"
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName "1.0"
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = '17'
+              }
+          }
+          dependencies {
+              implementation 'androidx.core:core-ktx:1.12.0'
+              implementation 'androidx.appcompat:appcompat:1.6.1'
+          }
+          EOF
 
-      - name: Install Gradle & Build APK
+          cat << 'EOF' > app/src/main/res/values/strings.xml
+          <resources>
+              <string name="app_name">खीमा राम साउंडबॉक्स</string>
+          </resources>
+          EOF
+
+          cat << 'EOF' > gradle.properties
+          org.gradle.jvmargs=-Xmx2048m
+          android.useAndroidX=true
+          EOF
+
+      - name: Setup Gradle Wrapper & Build APK
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build Debug APK
         run: |
           gradle assembleDebug --no-daemon
 
