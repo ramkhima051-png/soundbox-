@@ -29,6 +29,20 @@ jobs:
           mkdir -p app/src/main/java/com/khimaram/soundbox app/src/main/res/values gradle/wrapper
 
           cat << 'EOF' > settings.gradle
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
           rootProject.name = "KhimaRamSoundbox"
           include ':app'
           EOF
