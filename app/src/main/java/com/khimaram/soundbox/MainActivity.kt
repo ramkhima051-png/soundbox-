@@ -1,6 +1,8 @@
 package com.khimaram.soundbox
 
 import android.Manifest
+import android.animation.ObjectAnimator
+import android.animation.PropertyValuesHolder
 import android.app.AlertDialog
 import android.app.Dialog
 import android.content.BroadcastReceiver
@@ -31,6 +33,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
@@ -53,6 +56,7 @@ class MainActivity : AppCompatActivity() {
     private val upiIdRegex = Regex("^[a-zA-Z0-9._-]{2,64}@[a-zA-Z0-9][a-zA-Z0-9.-]{0,38}[a-zA-Z0-9]$")
     private var lastRenderedQrUri: String? = null
     private var activeQrDialog: Dialog? = null
+    private var pulseAnimator: ObjectAnimator? = null
 
     private lateinit var tvPermStatus: TextView
     private lateinit var tvTotal: TextView
@@ -100,6 +104,24 @@ class MainActivity : AppCompatActivity() {
         sw.trackTintList = trackColors
     }
 
+    private fun startSoundboxPulse(target: View?) {
+        if (target == null) return
+        stopSoundboxPulse()
+        val scaleX = PropertyValuesHolder.ofFloat(View.SCALE_X, 1.0f, 1.025f, 1.0f)
+        val scaleY = PropertyValuesHolder.ofFloat(View.SCALE_Y, 1.0f, 1.025f, 1.0f)
+        pulseAnimator = ObjectAnimator.ofPropertyValuesHolder(target, scaleX, scaleY).apply {
+            duration = 1600L
+            repeatCount = ObjectAnimator.INFINITE
+            interpolator = AccelerateDecelerateInterpolator()
+            start()
+        }
+    }
+
+    private fun stopSoundboxPulse() {
+        pulseAnimator?.cancel()
+        pulseAnimator = null
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         if (AppCompatDelegate.getDefaultNightMode() != AppCompatDelegate.MODE_NIGHT_NO) {
             AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
@@ -109,7 +131,7 @@ class MainActivity : AppCompatActivity() {
 
         try { window.statusBarColor = Color.parseColor("#144918") } catch (_: Exception) {}
 
-        SoundboxSpeaker.prewarm(this)
+        try { SoundboxSpeaker.prewarm(this) } catch (_: Exception) {}
         val prefs = getSharedPreferences(PaymentHelper.PREFS, Context.MODE_PRIVATE)
 
         val cardHeader = findViewById<LinearLayout>(R.id.cardHeader)
@@ -164,6 +186,7 @@ class MainActivity : AppCompatActivity() {
         switchEnable.setOnCheckedChangeListener { _, checked ->
             prefs.edit().putBoolean("enabled", checked).apply()
             PaymentHelper.updateForegroundNotificationIfConnected(this)
+            if (checked) startSoundboxPulse(tvTotal) else stopSoundboxPulse()
         }
 
         switchCreditOnly.isChecked = prefs.getBoolean("credit_only", true)
@@ -834,19 +857,26 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         val filter = IntentFilter(PaymentHelper.ACTION_PAYMENT_UPDATE)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(paymentUpdateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            registerReceiver(paymentUpdateReceiver, filter)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(paymentUpdateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                registerReceiver(paymentUpdateReceiver, filter)
+            }
+        } catch (_: Exception) {}
+        if (getSharedPreferences(PaymentHelper.PREFS, Context.MODE_PRIVATE).getBoolean("enabled", true)) {
+            startSoundboxPulse(tvTotal)
         }
     }
 
     override fun onStop() {
+        stopSoundboxPulse()
         try { unregisterReceiver(paymentUpdateReceiver) } catch (_: Exception) {}
         super.onStop()
     }
 
     override fun onDestroy() {
+        stopSoundboxPulse()
         try { activeQrDialog?.dismiss() } catch (_: Exception) {}
         activeQrDialog = null
         super.onDestroy()
