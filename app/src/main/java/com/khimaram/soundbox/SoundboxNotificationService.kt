@@ -168,9 +168,9 @@ object PaymentHelper {
     }
 
     fun getDiagnosticEntries(context: Context): List<DiagnosticEntry> {
-        return synchronized(stateLock) {
+        synchronized(stateLock) {
             loadDiagLocked(runtimePrefs(context))
-            diagnosticEntries.toList()
+            return diagnosticEntries.toList()
         }
     }
 
@@ -304,8 +304,8 @@ object PaymentHelper {
         postTime: Long,
         contentFingerprint: Int
     ): Boolean {
-        return synchronized(stateLock) {
-            if (sbnKey.isNullOrBlank() || postTime <= 0L) return@synchronized false
+        synchronized(stateLock) {
+            if (sbnKey.isNullOrBlank() || postTime <= 0L) return false
             val prefs = runtimePrefs(context)
             if (!notifEventsLoaded) {
                 notifEventsLoaded = true
@@ -313,11 +313,11 @@ object PaymentHelper {
                 if (raw.isNotBlank()) raw.split("\n").filter { it.isNotBlank() }.forEach { recentNotifEvents.add(it) }
             }
             val eventKey = "${sbnKey.replace("\n", "")}|$postTime|$contentFingerprint"
-            if (recentNotifEvents.contains(eventKey)) return@synchronized true
+            if (recentNotifEvents.contains(eventKey)) return true
             recentNotifEvents.add(eventKey)
             while (recentNotifEvents.size > 30) recentNotifEvents.remove(recentNotifEvents.iterator().next())
             prefs.edit().putString("recent_notif_events", recentNotifEvents.joinToString("\n")).apply()
-            false
+            return false
         }
     }
 
@@ -328,8 +328,8 @@ object PaymentHelper {
         sbnKey: String?, notifWhen: Long, amountStr: String,
         isCredit: Boolean, utr: String?, payer: String?, bodyPreview: String
     ): Boolean {
-        return synchronized(stateLock) {
-            if (sbnKey.isNullOrBlank()) return@synchronized false
+        synchronized(stateLock) {
+            if (sbnKey.isNullOrBlank()) return false
             val now = System.currentTimeMillis()
             val key = normalizeSnapshotLine(sbnKey)
             val cleanUtr = utr?.takeIf { it.length == 12 }
@@ -352,12 +352,12 @@ object PaymentHelper {
                         utr = prev.utr ?: cleanUtr,
                         bodyPreview = if (cleanBody.length > prev.bodyPreview.length) cleanBody else prev.bodyPreview
                     )
-                    return@synchronized true
+                    return true
                 }
             }
             lastPaymentBySbnKey[key] = LastSbnPayment(amountStr, isCredit, cleanPayer, cleanUtr, notifWhen, cleanBody, now)
             if (lastPaymentBySbnKey.size > 25) lastPaymentBySbnKey.remove(lastPaymentBySbnKey.keys.iterator().next())
-            false
+            return false
         }
     }
 
@@ -385,7 +385,7 @@ object PaymentHelper {
 
     fun clearInboxSnapshot(context: Context, sbnKey: String?) {
         synchronized(stateLock) {
-            if (sbnKey.isNullOrBlank()) return@synchronized
+            if (sbnKey.isNullOrBlank()) return
             val prefs = runtimePrefs(context)
             loadInboxSnapshotsLocked(prefs)
             val key = normalizeSnapshotLine(sbnKey)
@@ -398,7 +398,7 @@ object PaymentHelper {
     fun seedInboxSnapshot(context: Context, sbnKey: String?, singleLine: String) {
         synchronized(stateLock) {
             val cleaned = normalizeSnapshotLine(singleLine)
-            if (sbnKey.isNullOrBlank() || cleaned.isEmpty()) return@synchronized
+            if (sbnKey.isNullOrBlank() || cleaned.isEmpty()) return
             val prefs = runtimePrefs(context)
             loadInboxSnapshotsLocked(prefs)
             lastInboxLinesByKey[normalizeSnapshotLine(sbnKey)] = listOf(cleaned)
@@ -410,8 +410,8 @@ object PaymentHelper {
     internal fun extractNewSmsMessagingLines(
         context: Context, sbnKey: String?, entries: List<SmsMessagingLine>
     ): List<SmsMessagingLine> {
-        return synchronized(stateLock) {
-            if (sbnKey.isNullOrBlank() || entries.isEmpty()) return@synchronized emptyList()
+        synchronized(stateLock) {
+            if (sbnKey.isNullOrBlank() || entries.isEmpty()) return emptyList()
             val now = System.currentTimeMillis()
             val prefs = runtimePrefs(context)
             loadInboxSnapshotsLocked(prefs)
@@ -421,7 +421,7 @@ object PaymentHelper {
                 val cleanText = normalizeSnapshotLine(entry.text)
                 if (cleanText.isEmpty()) null else SmsMessagingLine(normalizeSnapshotLine(entry.sender), cleanText, entry.time)
             }
-            if (normalized.isEmpty()) return@synchronized emptyList()
+            if (normalized.isEmpty()) return emptyList()
             val currentTokens = normalized.map { e -> if (e.time > 0L) "${e.time}|${e.text}" else e.text }
             lastInboxLinesByKey[key] = currentTokens
             if (lastInboxLinesByKey.size > 20) lastInboxLinesByKey.remove(lastInboxLinesByKey.keys.iterator().next())
@@ -429,7 +429,7 @@ object PaymentHelper {
 
             if (previous == null) {
                 val recent = normalized.filter { it.time > 0L && (now - it.time) <= 120_000L }
-                return@synchronized when {
+                return when {
                     recent.isNotEmpty() -> recent.takeLast(3)
                     normalized.last().time == 0L -> listOf(normalized.last())
                     else -> emptyList()
@@ -453,7 +453,7 @@ object PaymentHelper {
                 }
                 if (entry.time == 0L || (now - entry.time) <= 600_000L) added.add(entry)
             }
-            added
+            return added
         }
     }
 
@@ -464,10 +464,10 @@ object PaymentHelper {
         notifWhen: Long = 0L,
         isSmsNotif: Boolean = false
     ): List<String>? {
-        return synchronized(stateLock) {
-            if (sbnKey.isNullOrBlank() || textLines.isNullOrEmpty()) return@synchronized null
+        synchronized(stateLock) {
+            if (sbnKey.isNullOrBlank() || textLines.isNullOrEmpty()) return null
             val current = textLines.map { normalizeSnapshotLine(it.toString()) }.filter { it.isNotEmpty() }
-            if (current.isEmpty()) return@synchronized null
+            if (current.isEmpty()) return null
             val prefs = runtimePrefs(context)
             loadInboxSnapshotsLocked(prefs)
             val key = normalizeSnapshotLine(sbnKey)
@@ -482,17 +482,17 @@ object PaymentHelper {
             }
             persistInboxSnapshotsLocked(prefs)
 
-            if (previous == null) return@synchronized null
+            if (previous == null) return null
             if (current == previous) {
-                return@synchronized if (notifWhen > 0L && prevWhen > 0L && (notifWhen - prevWhen) >= 4_000L) {
+                return if (notifWhen > 0L && prevWhen > 0L && (notifWhen - prevWhen) >= 4_000L) {
                     listOf(if (isSmsNotif) current.last() else current.first())
                 } else {
                     emptyList()
                 }
             }
             if (previous.size >= 2 && current.size == previous.size) {
-                if (previous.drop(1) == current.dropLast(1)) return@synchronized listOf(current.last())
-                if (previous.dropLast(1) == current.drop(1)) return@synchronized listOf(current.first())
+                if (previous.drop(1) == current.dropLast(1)) return listOf(current.last())
+                if (previous.dropLast(1) == current.drop(1)) return listOf(current.first())
             }
             val remainingPrev = previous.toMutableList()
             val unmatched = mutableListOf<Int>()
@@ -533,7 +533,7 @@ object PaymentHelper {
                 }
                 added.add(line)
             }
-            added
+            return added
         }
     }
 
@@ -548,10 +548,10 @@ object PaymentHelper {
         context: Context, amountStr: String, isCredit: Boolean,
         providerFamily: String, channelBit: Int, utr: String? = null, payer: String? = null
     ): Boolean {
-        return synchronized(stateLock) {
+        synchronized(stateLock) {
             val cleanUtr = utr?.takeIf { it.length == 12 }
             val db = SoundboxDatabase.getInstance(context)
-            if (cleanUtr != null && db.hasRecentUtr(cleanUtr, isCredit)) return@synchronized true
+            if (cleanUtr != null && db.hasRecentUtr(cleanUtr, isCredit)) return true
 
             val prefs = runtimePrefs(context)
             val now = System.currentTimeMillis()
@@ -583,7 +583,7 @@ object PaymentHelper {
                     utrMatch.providerFamilies.add(cleanFamily)
                     db.recordSeenUtr(cleanUtr, isCredit)
                     persistDedupeLocked(prefs)
-                    return@synchronized true
+                    return true
                 }
             }
 
@@ -602,7 +602,7 @@ object PaymentHelper {
                     db.attachUtrToRecentPayment(amountStr, isCredit, cleanUtr)
                 }
                 persistDedupeLocked(prefs)
-                return@synchronized true
+                return true
             }
 
             val crossMatch = recentDedupeList.firstOrNull {
@@ -627,13 +627,13 @@ object PaymentHelper {
                     db.attachUtrToRecentPayment(amountStr, isCredit, cleanUtr)
                 }
                 persistDedupeLocked(prefs)
-                return@synchronized true
+                return true
             }
 
             recentDedupeList.add(DedupeRecord(amountStr, isCredit, mutableSetOf(cleanFamily), now, channelBit, cleanUtr, cleanPayerKey))
             if (recentDedupeList.size > 20) recentDedupeList.removeAt(0)
             persistDedupeLocked(prefs)
-            false
+            return false
         }
     }
 
