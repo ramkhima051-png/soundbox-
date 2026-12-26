@@ -56,7 +56,7 @@ enum class VoiceProfile(
 
 enum class PaymentType { CREDIT, DEBIT, NONE }
 
-private data class MessagingLine(
+internal data class MessagingLine(
     val text: String,
     val time: Long
 )
