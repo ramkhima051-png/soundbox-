@@ -57,6 +57,7 @@ class MainActivity : AppCompatActivity() {
     private var lastRenderedQrUri: String? = null
     private var activeQrDialog: Dialog? = null
     private var pulseAnimator: ObjectAnimator? = null
+    private var hasCrashed = false
 
     private lateinit var tvPermStatus: TextView
     private lateinit var tvTotal: TextView
@@ -76,7 +77,26 @@ class MainActivity : AppCompatActivity() {
 
     private val paymentUpdateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            refreshDashboard(rebindListener = false)
+            if (!hasCrashed) refreshDashboard(rebindListener = false)
+        }
+    }
+
+    private fun showCrashScreen(where: String, e: Throwable) {
+        hasCrashed = true
+        try {
+            val scroll = ScrollView(this).apply {
+                setBackgroundColor(Color.WHITE)
+                setPadding(dp(16), dp(36), dp(16), dp(24))
+            }
+            val tv = TextView(this).apply {
+                text = "CRASH IN $where:\n\n${e.javaClass.name}: ${e.message}\n\n${e.stackTraceToString()}"
+                setTextColor(Color.parseColor("#B71C1C"))
+                textSize = 13f
+                setTextIsSelectable(true)
+            }
+            scroll.addView(tv)
+            setContentView(scroll)
+        } catch (_: Exception) {
         }
     }
 
@@ -127,147 +147,130 @@ class MainActivity : AppCompatActivity() {
             AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
         }
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
 
-        try { window.statusBarColor = Color.parseColor("#144918") } catch (_: Exception) {}
+        try {
+            setContentView(R.layout.activity_main)
 
-        try { SoundboxSpeaker.prewarm(this) } catch (_: Exception) {}
-        val prefs = getSharedPreferences(PaymentHelper.PREFS, Context.MODE_PRIVATE)
+            try { window.statusBarColor = Color.parseColor("#144918") } catch (_: Exception) {}
 
-        val cardHeader = findViewById<LinearLayout>(R.id.cardHeader)
-        val cardQr = findViewById<LinearLayout>(R.id.cardQr)
-        val cardHistory = findViewById<LinearLayout>(R.id.cardHistory)
+            try { SoundboxSpeaker.prewarm(this) } catch (_: Exception) {}
+            val prefs = getSharedPreferences(PaymentHelper.PREFS, Context.MODE_PRIVATE)
 
-        tvPermStatus = findViewById(R.id.tvPermStatus)
-        tvTotal = findViewById(R.id.tvTotal)
-        tvYesterday = findViewById(R.id.tvYesterday)
-        tvHistory = findViewById(R.id.tvHistory)
-        tvQrInfo = findViewById(R.id.tvQrInfo)
-        switchQuiet = findViewById(R.id.switchQuiet)
-        btnVoice = findViewById(R.id.btnVoice)
-        btnJingle = findViewById(R.id.btnJingle)
-        btnNotif = findViewById(R.id.btnNotif)
-        btnBattery = findViewById(R.id.btnBattery)
-        btnSms = findViewById(R.id.btnSms)
-        qrImage = findViewById(R.id.qrImage)
-        etShop = findViewById(R.id.etShop)
-        etUpi = findViewById(R.id.etUpi)
-        etAmount = findViewById(R.id.etAmount)
+            val cardHeader = findViewById<LinearLayout>(R.id.cardHeader)
+            val cardQr = findViewById<LinearLayout>(R.id.cardQr)
+            val cardHistory = findViewById<LinearLayout>(R.id.cardHistory)
 
-        val switchEnable = findViewById<SwitchCompat>(R.id.switchEnable)
-        val switchCreditOnly = findViewById<SwitchCompat>(R.id.switchCreditOnly)
-        val btnTest = findViewById<Button>(R.id.btnTest)
-        val btnReplay = findViewById<Button>(R.id.btnReplay)
-        val btnAudioSettings = findViewById<Button>(R.id.btnAudioSettings)
-        val btnQr = findViewById<Button>(R.id.btnQr)
-        val btnFullQr = findViewById<Button>(R.id.btnFullQr)
-        val btnShareQr = findViewById<Button>(R.id.btnShareQr)
-        val btnShareCsv = findViewById<Button>(R.id.btnShareCsv)
-        val btnClearHistory = findViewById<Button>(R.id.btnClearHistory)
+            tvPermStatus = findViewById(R.id.tvPermStatus)
+            tvTotal = findViewById(R.id.tvTotal)
+            tvYesterday = findViewById(R.id.tvYesterday)
+            tvHistory = findViewById(R.id.tvHistory)
+            tvQrInfo = findViewById(R.id.tvQrInfo)
+            switchQuiet = findViewById(R.id.switchQuiet)
+            btnVoice = findViewById(R.id.btnVoice)
+            btnJingle = findViewById(R.id.btnJingle)
+            btnNotif = findViewById(R.id.btnNotif)
+            btnBattery = findViewById(R.id.btnBattery)
+            btnSms = findViewById(R.id.btnSms)
+            qrImage = findViewById(R.id.qrImage)
+            etShop = findViewById(R.id.etShop)
+            etUpi = findViewById(R.id.etUpi)
+            etAmount = findViewById(R.id.etAmount)
 
-        styleRounded(cardHeader, Color.parseColor("#1B5E20"), Color.parseColor("#2E7D32"), 18)
-        styleRounded(cardQr, Color.WHITE, Color.parseColor("#DCE6DE"), 16)
-        styleRounded(cardHistory, Color.WHITE, Color.parseColor("#DCE6DE"), 16)
-        listOf(switchEnable, switchCreditOnly, switchQuiet).forEach { styleHeaderSwitch(it) }
-        listOf(
-            btnVoice, btnJingle, btnNotif, btnBattery, btnSms, btnTest,
-            btnReplay, btnAudioSettings, btnFullQr, btnShareQr, btnShareCsv, btnClearHistory
-        ).forEach {
-            styleRounded(it, Color.WHITE, Color.parseColor("#C8D6CB"), 12)
-            it.setTextColor(Color.parseColor("#1B3B20"))
-        }
-        styleRounded(btnQr, Color.parseColor("#1B5E20"), Color.TRANSPARENT, 12)
-        btnQr.setTextColor(Color.WHITE)
+            val switchEnable = findViewById<SwitchCompat>(R.id.switchEnable)
+            val switchCreditOnly = findViewById<SwitchCompat>(R.id.switchCreditOnly)
+            val btnTest = findViewById<Button>(R.id.btnTest)
+            val btnReplay = findViewById<Button>(R.id.btnReplay)
+            val btnAudioSettings = findViewById<Button>(R.id.btnAudioSettings)
+            val btnQr = findViewById<Button>(R.id.btnQr)
+            val btnFullQr = findViewById<Button>(R.id.btnFullQr)
+            val btnShareQr = findViewById<Button>(R.id.btnShareQr)
+            val btnShareCsv = findViewById<Button>(R.id.btnShareCsv)
+            val btnClearHistory = findViewById<Button>(R.id.btnClearHistory)
 
-        tvHistory.setTextIsSelectable(true)
-        tvHistory.setLineSpacing(6f, 1.15f)
-
-        switchEnable.isChecked = prefs.getBoolean("enabled", true)
-        switchEnable.setOnCheckedChangeListener { _, checked ->
-            prefs.edit().putBoolean("enabled", checked).apply()
-            PaymentHelper.updateForegroundNotificationIfConnected(this)
-            if (checked) startSoundboxPulse(tvTotal) else stopSoundboxPulse()
-        }
-
-        switchCreditOnly.isChecked = prefs.getBoolean("credit_only", true)
-        switchCreditOnly.setOnCheckedChangeListener { _, checked ->
-            prefs.edit().putBoolean("credit_only", checked).apply()
-        }
-
-        switchQuiet.isChecked = prefs.getBoolean("quiet_enabled", false)
-        switchQuiet.setOnCheckedChangeListener { _, checked ->
-            prefs.edit().putBoolean("quiet_enabled", checked).apply()
-            refreshDashboard(rebindListener = false)
-        }
-
-        btnVoice.text = "आवाज़: ${PaymentHelper.getVoiceProfile(this).label}"
-        btnVoice.setOnClickListener { showVoiceDialog() }
-
-        btnJingle.text = "जिंगल: ${prefs.getString("jingle_style", "DOUBLE_BEEP")}"
-        btnJingle.setOnClickListener {
-            val next = when (prefs.getString("jingle_style", "DOUBLE_BEEP")) {
-                "DOUBLE_BEEP" -> "CHIME"
-                "CHIME" -> "NONE"
-                else -> "DOUBLE_BEEP"
+            styleRounded(cardHeader, Color.parseColor("#1B5E20"), Color.parseColor("#2E7D32"), 18)
+            styleRounded(cardQr, Color.WHITE, Color.parseColor("#DCE6DE"), 16)
+            styleRounded(cardHistory, Color.WHITE, Color.parseColor("#DCE6DE"), 16)
+            listOf(switchEnable, switchCreditOnly, switchQuiet).forEach { styleHeaderSwitch(it) }
+            listOf(
+                btnVoice, btnJingle, btnNotif, btnBattery, btnSms, btnTest,
+                btnReplay, btnAudioSettings, btnFullQr, btnShareQr, btnShareCsv, btnClearHistory
+            ).forEach {
+                styleRounded(it, Color.WHITE, Color.parseColor("#C8D6CB"), 12)
+                it.setTextColor(Color.parseColor("#1B3B20"))
             }
-            prefs.edit().putString("jingle_style", next).apply()
-            btnJingle.text = "जिंगल: $next"
-            PaymentHelper.playJingleAndThen(this) {}
-        }
+            styleRounded(btnQr, Color.parseColor("#1B5E20"), Color.TRANSPARENT, 12)
+            btnQr.setTextColor(Color.WHITE)
 
-        btnNotif.setOnClickListener { handleNotificationPermissionClick() }
+            tvHistory.setTextIsSelectable(true)
+            tvHistory.setLineSpacing(6f, 1.15f)
 
-        btnBattery.setOnClickListener {
-            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-            if (pm.isIgnoringBatteryOptimizations(packageName)) {
-                Toast.makeText(this, "बैटरी छूट पहले से चालू है ✓", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
+            switchEnable.isChecked = prefs.getBoolean("enabled", true)
+            switchEnable.setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("enabled", checked).apply()
+                PaymentHelper.updateForegroundNotificationIfConnected(this)
+                if (checked) startSoundboxPulse(tvTotal) else stopSoundboxPulse()
             }
-            try {
-                startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                    data = Uri.parse("package:$packageName")
-                })
-            } catch (_: Exception) {
-                try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
-                catch (_: Exception) { Toast.makeText(this, "बैटरी सेटिंग्स नहीं खुल सकी", Toast.LENGTH_SHORT).show() }
-            }
-        }
 
-        btnSms.setOnClickListener { handleSmsPermissionClick() }
+            switchCreditOnly.isChecked = prefs.getBoolean("credit_only", true)
+            switchCreditOnly.setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("credit_only", checked).apply()
+            }
 
-        btnTest.setOnClickListener {
-            if (!prefs.getBoolean("enabled", true)) {
-                Toast.makeText(this, "पहले वॉइस अलर्ट ON करें", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
+            switchQuiet.isChecked = prefs.getBoolean("quiet_enabled", false)
+            switchQuiet.setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("quiet_enabled", checked).apply()
+                refreshDashboard(rebindListener = false)
             }
-            if (PaymentHelper.isQuietHours(this)) {
-                Toast.makeText(this, "Quiet Hours चालू है (असली पेमेंट अभी शांत रहेगा)", Toast.LENGTH_SHORT).show()
-            }
-            val (primary, fallback) = PaymentHelper.buildPaymentSpeechPair(this, "500.50", true, "रमेश")
-            SoundboxSpeaker.enqueue(
-                this,
-                primary,
-                fallback,
-                playJingle = true,
-                isTest = true,
-                onFailed = {
-                    if (!isFinishing && !isDestroyed) {
-                        Toast.makeText(this, "आवाज़ इंजन तैयार नहीं हो सका — TTS सेटिंग जांचें", Toast.LENGTH_LONG).show()
-                    }
+
+            btnVoice.text = "आवाज़: ${PaymentHelper.getVoiceProfile(this).label}"
+            btnVoice.setOnClickListener { showVoiceDialog() }
+
+            btnJingle.text = "जिंगल: ${prefs.getString("jingle_style", "DOUBLE_BEEP")}"
+            btnJingle.setOnClickListener {
+                val next = when (prefs.getString("jingle_style", "DOUBLE_BEEP")) {
+                    "DOUBLE_BEEP" -> "CHIME"
+                    "CHIME" -> "NONE"
+                    else -> "DOUBLE_BEEP"
                 }
-            )
-        }
+                prefs.edit().putString("jingle_style", next).apply()
+                btnJingle.text = "जिंगल: $next"
+                PaymentHelper.playJingleAndThen(this) {}
+            }
 
-        btnReplay.setOnClickListener {
-            val last = PaymentHelper.getLastAnnouncement(this)
-            if (last == null) {
-                Toast.makeText(this, "दोहराने के लिए अभी कोई पेमेंट नहीं है", Toast.LENGTH_SHORT).show()
-            } else {
+            btnNotif.setOnClickListener { handleNotificationPermissionClick() }
+
+            btnBattery.setOnClickListener {
+                val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                if (pm.isIgnoringBatteryOptimizations(packageName)) {
+                    Toast.makeText(this, "बैटरी छूट पहले से चालू है ✓", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                try {
+                    startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                        data = Uri.parse("package:$packageName")
+                    })
+                } catch (_: Exception) {
+                    try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                    catch (_: Exception) { Toast.makeText(this, "बैटरी सेटिंग्स नहीं खुल सकी", Toast.LENGTH_SHORT).show() }
+                }
+            }
+
+            btnSms.setOnClickListener { handleSmsPermissionClick() }
+
+            btnTest.setOnClickListener {
+                if (!prefs.getBoolean("enabled", true)) {
+                    Toast.makeText(this, "पहले वॉइस अलर्ट ON करें", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                if (PaymentHelper.isQuietHours(this)) {
+                    Toast.makeText(this, "Quiet Hours चालू है (असली पेमेंट अभी शांत रहेगा)", Toast.LENGTH_SHORT).show()
+                }
+                val (primary, fallback) = PaymentHelper.buildPaymentSpeechPair(this, "500.50", true, "रमेश")
                 SoundboxSpeaker.enqueue(
                     this,
-                    last.first,
-                    last.second,
-                    playJingle = false,
+                    primary,
+                    fallback,
+                    playJingle = true,
                     isTest = true,
                     onFailed = {
                         if (!isFinishing && !isDestroyed) {
@@ -276,73 +279,95 @@ class MainActivity : AppCompatActivity() {
                     }
                 )
             }
-        }
 
-        btnAudioSettings.setOnClickListener { showAudioAndPinDialog() }
-
-        etShop.setText(prefs.getString("shop_name", "खीमा राम काउंटर"))
-        etUpi.setText(prefs.getString("upi_id", ""))
-        etAmount.setText(prefs.getString("last_qr_amt", ""))
-
-        btnQr.setOnClickListener { ensureCurrentQrSaved(showSuccessToast = true) }
-
-        btnFullQr.setOnClickListener {
-            if (!ensureCurrentQrSaved(showSuccessToast = false)) return@setOnClickListener
-            val uri = prefs.getString("last_qr_uri", "") ?: ""
-            val shopName = prefs.getString("shop_name", "खीमा राम काउंटर") ?: ""
-            val upiId = prefs.getString("upi_id", "") ?: ""
-            val amt = prefs.getString("last_qr_amt", "") ?: ""
-            PaymentHelper.runBackground {
-                try {
-                    val bmp = generateRealQr(uri, 720)
-                    PaymentHelper.postMain {
-                        if (!isFinishing && !isDestroyed) {
-                            openFullScreenQr(bmp, shopName, upiId, amt)
-                        } else {
-                            try { bmp.recycle() } catch (_: Exception) {}
+            btnReplay.setOnClickListener {
+                val last = PaymentHelper.getLastAnnouncement(this)
+                if (last == null) {
+                    Toast.makeText(this, "दोहराने के लिए अभी कोई पेमेंट नहीं है", Toast.LENGTH_SHORT).show()
+                } else {
+                    SoundboxSpeaker.enqueue(
+                        this,
+                        last.first,
+                        last.second,
+                        playJingle = false,
+                        isTest = true,
+                        onFailed = {
+                            if (!isFinishing && !isDestroyed) {
+                                Toast.makeText(this, "आवाज़ इंजन तैयार नहीं हो सका — TTS सेटिंग जांचें", Toast.LENGTH_LONG).show()
+                            }
                         }
-                    }
-                } catch (_: Exception) {
-                    PaymentHelper.postMain {
-                        if (!isFinishing && !isDestroyed) {
-                            Toast.makeText(this, "फ़ुल-स्क्रीन QR नहीं खुल सका", Toast.LENGTH_SHORT).show()
+                    )
+                }
+            }
+
+            btnAudioSettings.setOnClickListener { showAudioAndPinDialog() }
+
+            etShop.setText(prefs.getString("shop_name", "खीमा राम काउंटर"))
+            etUpi.setText(prefs.getString("upi_id", ""))
+            etAmount.setText(prefs.getString("last_qr_amt", ""))
+
+            btnQr.setOnClickListener { ensureCurrentQrSaved(showSuccessToast = true) }
+
+            btnFullQr.setOnClickListener {
+                if (!ensureCurrentQrSaved(showSuccessToast = false)) return@setOnClickListener
+                val uri = prefs.getString("last_qr_uri", "") ?: ""
+                val shopName = prefs.getString("shop_name", "खीमा राम काउंटर") ?: ""
+                val upiId = prefs.getString("upi_id", "") ?: ""
+                val amt = prefs.getString("last_qr_amt", "") ?: ""
+                PaymentHelper.runBackground {
+                    try {
+                        val bmp = generateRealQr(uri, 720)
+                        PaymentHelper.postMain {
+                            if (!isFinishing && !isDestroyed) {
+                                openFullScreenQr(bmp, shopName, upiId, amt)
+                            } else {
+                                try { bmp.recycle() } catch (_: Exception) {}
+                            }
+                        }
+                    } catch (_: Exception) {
+                        PaymentHelper.postMain {
+                            if (!isFinishing && !isDestroyed) {
+                                Toast.makeText(this, "फ़ुल-स्क्रीन QR नहीं खुल सका", Toast.LENGTH_SHORT).show()
+                            }
                         }
                     }
                 }
             }
-        }
 
-        btnShareQr.setOnClickListener {
-            if (!ensureCurrentQrSaved(showSuccessToast = false)) return@setOnClickListener
-            val uri = prefs.getString("last_qr_uri", "") ?: ""
-            shareQrCardPng(
-                uri,
-                prefs.getString("shop_name", "खीमा राम काउंटर") ?: "",
-                prefs.getString("upi_id", "") ?: "",
-                prefs.getString("last_qr_amt", "") ?: ""
-            )
-        }
-
-        btnShareCsv.setOnClickListener { showShareHisabDialog() }
-
-        btnClearHistory.setOnClickListener {
-            val confirmAction = {
-                AlertDialog.Builder(this)
-                    .setTitle("हिस्ट्री साफ़ करें?")
-                    .setMessage("क्या आप आज का हिसाब और पेमेंट लिस्ट साफ़ करना चाहते हैं?")
-                    .setPositiveButton("हाँ") { _, _ ->
-                        PaymentHelper.clearHistory(this)
-                        refreshDashboard(rebindListener = false)
-                        Toast.makeText(this, "हिस्ट्री साफ़ हो गई", Toast.LENGTH_SHORT).show()
-                    }
-                    .setNegativeButton("नहीं", null)
-                    .show()
+            btnShareQr.setOnClickListener {
+                if (!ensureCurrentQrSaved(showSuccessToast = false)) return@setOnClickListener
+                val uri = prefs.getString("last_qr_uri", "") ?: ""
+                shareQrCardPng(
+                    uri,
+                    prefs.getString("shop_name", "खीमा राम काउंटर") ?: "",
+                    prefs.getString("upi_id", "") ?: "",
+                    prefs.getString("last_qr_amt", "") ?: ""
+                )
             }
-            if (PaymentHelper.isPinSet(this)) {
-                promptPinVerification("हिस्ट्री साफ़ करने के लिए 4-अंकों का PIN डालें") { confirmAction() }
-            } else {
-                confirmAction()
+
+            btnShareCsv.setOnClickListener { showShareHisabDialog() }
+
+            btnClearHistory.setOnClickListener {
+                val confirmAction = {
+                    AlertDialog.Builder(this)
+                        .setTitle("हिस्ट्री साफ़ करें?")
+                        .setMessage("क्या आप आज का हिसाब और पेमेंट लिस्ट साफ़ करना चाहते हैं?")
+                        .setPositiveButton("हाँ") { _, _ ->
+                            PaymentHelper.clearHistory(this)
+                            refreshDashboard(rebindListener = false)
+                            Toast.makeText(this, "हिस्ट्री साफ़ हो गई", Toast.LENGTH_SHORT).show()
+                        }
+                        .setNegativeButton("नहीं", null)
+                        .show()
+                }
+                if (PaymentHelper.isPinSet(this)) {
+                    promptPinVerification("हिस्ट्री साफ़ करने के लिए 4-अंकों का PIN डालें") { confirmAction() }
+                } else {
+                    confirmAction()
+                }
             }
+        } catch (e: Throwable) {
+            showCrashScreen("onCreate", e)
         }
     }
 
@@ -856,16 +881,19 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        val filter = IntentFilter(PaymentHelper.ACTION_PAYMENT_UPDATE)
+        if (hasCrashed) return
         try {
+            val filter = IntentFilter(PaymentHelper.ACTION_PAYMENT_UPDATE)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 registerReceiver(paymentUpdateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
             } else {
                 registerReceiver(paymentUpdateReceiver, filter)
             }
-        } catch (_: Exception) {}
-        if (getSharedPreferences(PaymentHelper.PREFS, Context.MODE_PRIVATE).getBoolean("enabled", true)) {
-            startSoundboxPulse(tvTotal)
+            if (getSharedPreferences(PaymentHelper.PREFS, Context.MODE_PRIVATE).getBoolean("enabled", true)) {
+                startSoundboxPulse(tvTotal)
+            }
+        } catch (e: Throwable) {
+            showCrashScreen("onStart", e)
         }
     }
 
@@ -907,57 +935,62 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshDashboard(rebindListener: Boolean) {
-        val prefs = getSharedPreferences(PaymentHelper.PREFS, Context.MODE_PRIVATE)
-        val hasNotifAccess = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
-        val isServiceBound = SoundboxNotificationService.isConnected
-        val hasPostNotif = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        val inQuietNow = PaymentHelper.isQuietHours(this)
+        if (hasCrashed) return
+        try {
+            val prefs = getSharedPreferences(PaymentHelper.PREFS, Context.MODE_PRIVATE)
+            val hasNotifAccess = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
+            val isServiceBound = SoundboxNotificationService.isConnected
+            val hasPostNotif = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            val inQuietNow = PaymentHelper.isQuietHours(this)
 
-        tvPermStatus.text = when {
-            !hasNotifAccess -> "नोटिफिकेशन सेवा: बंद है (बटन 1 दबाएं)"
-            !isServiceBound -> "नोटिफिकेशन सेवा: कनेक्ट नहीं है (बटन 1 से बंद-चालू करें / बैटरी छूट दें)"
-            !hasPostNotif -> "नोटिफिकेशन सेवा चालू है (बटन 1 से अलर्ट अनुमति दें)"
-            inQuietNow -> "नोटिफिकेशन सेवा: चालू है ✓  •  🌙 Quiet Hours सक्रिय"
-            else -> "नोटिफिकेशन सेवा: चालू है ✓"
-        }
-        btnNotif.text = if (hasNotifAccess && isServiceBound && hasPostNotif) "1. नोटिफिकेशन ✓" else "1. नोटिफिकेशन"
-        if (rebindListener && hasNotifAccess && !isServiceBound && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            try { NotificationListenerService.requestRebind(ComponentName(this, SoundboxNotificationService::class.java)) } catch (_: Exception) {}
-        }
-
-        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        val isIgnoringBattery = pm.isIgnoringBatteryOptimizations(packageName)
-        btnBattery.text = if (isIgnoringBattery) "2. बैटरी ✓" else "2. बैटरी"
-
-        val hasSms = ContextCompat.checkSelfPermission(this, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
-        btnSms.text = if (hasSms) "3. SMS चालू ✓" else "3. SMS परमिशन"
-
-        val qFormatted = String.format(Locale.US, "%02d:00 - %02d:00", PaymentHelper.getQuietStart(this), PaymentHelper.getQuietEnd(this))
-        switchQuiet.text = "Quiet Hours ($qFormatted)"
-
-        val stats = PaymentHelper.getDashboardStats(this)
-        tvTotal.text = "आज आया: ₹${stats[0]} (${stats[2]} पेमेंट)\nआज गया: ₹${stats[1]}"
-        tvYesterday.text = "कल का कलेक्शन: ₹${stats[3]}"
-
-        PaymentHelper.updateForegroundNotificationIfConnected(this)
-
-        val hist = PaymentHelper.getHistory(this)
-        tvHistory.text = if (hist.isBlank()) "अभी कोई पेमेंट रिकॉर्ड नहीं है।" else hist
-
-        val savedUpi = prefs.getString("upi_id", "") ?: ""
-        val savedShop = prefs.getString("shop_name", "खीमा राम काउंटर") ?: "खीमा राम काउंटर"
-        val savedAmt = prefs.getString("last_qr_amt", "") ?: ""
-        var savedUri = prefs.getString("last_qr_uri", "") ?: ""
-        if (savedUpi.isNotBlank() && savedUri.isNotBlank()) {
-            val expectedUri = buildUpiQrUri(savedUpi, savedShop, savedAmt)
-            if (savedUri != expectedUri) {
-                savedUri = expectedUri
-                prefs.edit().putString("last_qr_uri", savedUri).apply()
+            tvPermStatus.text = when {
+                !hasNotifAccess -> "नोटिफिकेशन सेवा: बंद है (बटन 1 दबाएं)"
+                !isServiceBound -> "नोटिफिकेशन सेवा: कनेक्ट नहीं है (बटन 1 से बंद-चालू करें / बैटरी छूट दें)"
+                !hasPostNotif -> "नोटिफिकेशन सेवा चालू है (बटन 1 से अलर्ट अनुमति दें)"
+                inQuietNow -> "नोटिफिकेशन सेवा: चालू है ✓  •  🌙 Quiet Hours सक्रिय"
+                else -> "नोटिफिकेशन सेवा: चालू है ✓"
             }
+            btnNotif.text = if (hasNotifAccess && isServiceBound && hasPostNotif) "1. नोटिफिकेशन ✓" else "1. नोटिफिकेशन"
+            if (rebindListener && hasNotifAccess && !isServiceBound && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                try { NotificationListenerService.requestRebind(ComponentName(this, SoundboxNotificationService::class.java)) } catch (_: Exception) {}
+            }
+
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            val isIgnoringBattery = pm.isIgnoringBatteryOptimizations(packageName)
+            btnBattery.text = if (isIgnoringBattery) "2. बैटरी ✓" else "2. बैटरी"
+
+            val hasSms = ContextCompat.checkSelfPermission(this, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
+            btnSms.text = if (hasSms) "3. SMS चालू ✓" else "3. SMS परमिशन"
+
+            val qFormatted = String.format(Locale.US, "%02d:00 - %02d:00", PaymentHelper.getQuietStart(this), PaymentHelper.getQuietEnd(this))
+            switchQuiet.text = "Quiet Hours ($qFormatted)"
+
+            val stats = PaymentHelper.getDashboardStats(this)
+            tvTotal.text = "आज आया: ₹${stats[0]} (${stats[2]} पेमेंट)\nआज गया: ₹${stats[1]}"
+            tvYesterday.text = "कल का कलेक्शन: ₹${stats[3]}"
+
+            PaymentHelper.updateForegroundNotificationIfConnected(this)
+
+            val hist = PaymentHelper.getHistory(this)
+            tvHistory.text = if (hist.isBlank()) "अभी कोई पेमेंट रिकॉर्ड नहीं है।" else hist
+
+            val savedUpi = prefs.getString("upi_id", "") ?: ""
+            val savedShop = prefs.getString("shop_name", "खीमा राम काउंटर") ?: "खीमा राम काउंटर"
+            val savedAmt = prefs.getString("last_qr_amt", "") ?: ""
+            var savedUri = prefs.getString("last_qr_uri", "") ?: ""
+            if (savedUpi.isNotBlank() && savedUri.isNotBlank()) {
+                val expectedUri = buildUpiQrUri(savedUpi, savedShop, savedAmt)
+                if (savedUri != expectedUri) {
+                    savedUri = expectedUri
+                    prefs.edit().putString("last_qr_uri", savedUri).apply()
+                }
+            }
+            updateQrInfoBadge(if (savedUri.isNotBlank()) savedUpi else "", savedAmt)
+            renderSavedQrAsync(savedUri)
+        } catch (e: Throwable) {
+            showCrashScreen("refreshDashboard", e)
         }
-        updateQrInfoBadge(if (savedUri.isNotBlank()) savedUpi else "", savedAmt)
-        renderSavedQrAsync(savedUri)
     }
 
     private fun showVoiceDialog() {
@@ -1049,6 +1082,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (hasCrashed) return
         when (requestCode) {
             101 -> {
                 openNotificationListenerSettingsWithHint()
@@ -1067,7 +1101,12 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        refreshDashboard(rebindListener = true)
+        if (hasCrashed) return
+        try {
+            refreshDashboard(rebindListener = true)
+        } catch (e: Throwable) {
+            showCrashScreen("onResume", e)
+        }
     }
 
     private fun generateRealQr(content: String, size: Int): Bitmap {
