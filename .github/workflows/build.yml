@@ -24,7 +24,41 @@ jobs:
 
       - name: Prepare Android project
         run: |
-          mkdir -p app/src/main/java/com/khimaram/soundbox app/src/main/res/values gradle/wrapper
+          mkdir -p app/src/main/java/com/khimaram/soundbox app/src/main/res/values app/src/main/res/layout app/src/main/res/xml app/src/main/res/drawable gradle/wrapper
+
+          cat << 'EOF' > app/src/main/res/xml/file_paths.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <paths>
+              <cache-path name="exports" path="." />
+          </paths>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/drawable/ic_soundbox.xml
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="48dp"
+              android:height="48dp"
+              android:viewportWidth="48"
+              android:viewportHeight="48">
+              <path
+                  android:fillColor="#1B5E20"
+                  android:pathData="M10,4h28c3.31,0 6,2.69 6,6v28c0,3.31 -2.69,6 -6,6H10c-3.31,0 -6,-2.69 -6,-6V10c0,-3.31 2.69,-6 6,-6z" />
+              <path
+                  android:fillColor="#FFFFFF"
+                  android:pathData="M13,19v10h6l8,7V12l-8,7h-6zM32.5,24c0,-2.65 -1.53,-4.93 -3.75,-6.04v12.08c2.22,-1.11 3.75,-3.39 3.75,-6.04zM28.75,11.45v3.1c4.33,1.29 7.5,5.31 7.5,9.45s-3.17,8.16 -7.5,9.45v3.1c6.01,-1.37 10.5,-6.74 10.5,-12.55s-4.49,-11.18 -10.5,-12.55z" />
+          </vector>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/drawable/ic_stat_soundbox.xml
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp"
+              android:height="24dp"
+              android:viewportWidth="24"
+              android:viewportHeight="24">
+              <path
+                  android:fillColor="#FFFFFF"
+                  android:pathData="M3,9v6h4l5,5V4L7,9H3zM16.5,12c0,-1.77 -1.02,-3.29 -2.5,-4.03v8.05c1.48,-0.73 2.5,-2.25 2.5,-4.02zM14,3.23v2.06c2.89,0.86 5,3.54 5,6.71s-2.11,5.85 -5,6.71v2.06c4.01,-0.91 7,-4.49 7,-8.77s-2.99,-7.86 -7,-8.77z" />
+          </vector>
+          EOF
 
           cat << 'EOF' > settings.gradle
           pluginManagement {
@@ -64,8 +98,8 @@ jobs:
                   applicationId "com.khimaram.soundbox"
                   minSdk 24
                   targetSdk 34
-                  versionCode 1
-                  versionName "1.0"
+                  versionCode 28
+                  versionName "8.0"
               }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
@@ -78,6 +112,7 @@ jobs:
           dependencies {
               implementation 'androidx.core:core-ktx:1.13.1'
               implementation 'androidx.appcompat:appcompat:1.7.0'
+              implementation 'com.google.zxing:core:3.5.3'
           }
           EOF
 
@@ -94,6 +129,8 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
 
       - name: Build Debug APK
         run: |
