@@ -151,23 +151,27 @@ object PaymentHelper {
         status: String,
         detail: String,
         sender: String = ""
-    ) = synchronized(stateLock) {
-        val prefs = runtimePrefs(context)
-        loadDiagLocked(prefs)
-        val ts = SimpleDateFormat("hh:mm:ss a", Locale.getDefault()).format(Date())
-        val safeDetail = detail.replace(Regex("[\\t\\r\\n]+"), " ").trim().take(140)
-        val safeSender = sender.replace(Regex("[\\t\\r\\n]+"), " ").trim().take(30)
-        diagnosticEntries.addFirst(DiagnosticEntry(ts, source, safeSender, status, safeDetail))
-        while (diagnosticEntries.size > 20) diagnosticEntries.removeLast()
-        val serialized = diagnosticEntries.joinToString("\n") { e ->
-            "${e.time}\t${e.source}\t${e.sender}\t${e.status}\t${e.preview}"
+    ) {
+        synchronized(stateLock) {
+            val prefs = runtimePrefs(context)
+            loadDiagLocked(prefs)
+            val ts = SimpleDateFormat("hh:mm:ss a", Locale.getDefault()).format(Date())
+            val safeDetail = detail.replace(Regex("[\\t\\r\\n]+"), " ").trim().take(140)
+            val safeSender = sender.replace(Regex("[\\t\\r\\n]+"), " ").trim().take(30)
+            diagnosticEntries.addFirst(DiagnosticEntry(ts, source, safeSender, status, safeDetail))
+            while (diagnosticEntries.size > 20) diagnosticEntries.removeLast()
+            val serialized = diagnosticEntries.joinToString("\n") { e ->
+                "${e.time}\t${e.source}\t${e.sender}\t${e.status}\t${e.preview}"
+            }
+            prefs.edit().putString("diag_entries_v2", serialized).apply()
         }
-        prefs.edit().putString("diag_entries_v2", serialized).apply()
     }
 
-    fun getDiagnosticEntries(context: Context): List<DiagnosticEntry> = synchronized(stateLock) {
-        loadDiagLocked(runtimePrefs(context))
-        diagnosticEntries.toList()
+    fun getDiagnosticEntries(context: Context): List<DiagnosticEntry> {
+        return synchronized(stateLock) {
+            loadDiagLocked(runtimePrefs(context))
+            diagnosticEntries.toList()
+        }
     }
 
     fun getDiagnosticLog(context: Context): String {
@@ -179,10 +183,12 @@ object PaymentHelper {
         }
     }
 
-    fun clearDiagnosticLog(context: Context) = synchronized(stateLock) {
-        diagnosticEntries.clear()
-        diagLoaded = true
-        runtimePrefs(context).edit().remove("diag_entries_v2").apply()
+    fun clearDiagnosticLog(context: Context) {
+        synchronized(stateLock) {
+            diagnosticEntries.clear()
+            diagLoaded = true
+            runtimePrefs(context).edit().remove("diag_entries_v2").apply()
+        }
     }
 
     fun getQuietStart(context: Context): Int =
@@ -297,20 +303,22 @@ object PaymentHelper {
         sbnKey: String?,
         postTime: Long,
         contentFingerprint: Int
-    ): Boolean = synchronized(stateLock) {
-        if (sbnKey.isNullOrBlank() || postTime <= 0L) return false
-        val prefs = runtimePrefs(context)
-        if (!notifEventsLoaded) {
-            notifEventsLoaded = true
-            val raw = prefs.getString("recent_notif_events", "") ?: ""
-            if (raw.isNotBlank()) raw.split("\n").filter { it.isNotBlank() }.forEach { recentNotifEvents.add(it) }
+    ): Boolean {
+        return synchronized(stateLock) {
+            if (sbnKey.isNullOrBlank() || postTime <= 0L) return@synchronized false
+            val prefs = runtimePrefs(context)
+            if (!notifEventsLoaded) {
+                notifEventsLoaded = true
+                val raw = prefs.getString("recent_notif_events", "") ?: ""
+                if (raw.isNotBlank()) raw.split("\n").filter { it.isNotBlank() }.forEach { recentNotifEvents.add(it) }
+            }
+            val eventKey = "${sbnKey.replace("\n", "")}|$postTime|$contentFingerprint"
+            if (recentNotifEvents.contains(eventKey)) return@synchronized true
+            recentNotifEvents.add(eventKey)
+            while (recentNotifEvents.size > 30) recentNotifEvents.remove(recentNotifEvents.iterator().next())
+            prefs.edit().putString("recent_notif_events", recentNotifEvents.joinToString("\n")).apply()
+            false
         }
-        val eventKey = "${sbnKey.replace("\n", "")}|$postTime|$contentFingerprint"
-        if (recentNotifEvents.contains(eventKey)) return true
-        recentNotifEvents.add(eventKey)
-        while (recentNotifEvents.size > 30) recentNotifEvents.remove(recentNotifEvents.iterator().next())
-        prefs.edit().putString("recent_notif_events", recentNotifEvents.joinToString("\n")).apply()
-        return false
     }
 
     private fun normalizeSnapshotLine(raw: String): String =
@@ -319,36 +327,38 @@ object PaymentHelper {
     fun shouldSkipUpdatedSameNotification(
         sbnKey: String?, notifWhen: Long, amountStr: String,
         isCredit: Boolean, utr: String?, payer: String?, bodyPreview: String
-    ): Boolean = synchronized(stateLock) {
-        if (sbnKey.isNullOrBlank()) return false
-        val now = System.currentTimeMillis()
-        val key = normalizeSnapshotLine(sbnKey)
-        val cleanUtr = utr?.takeIf { it.length == 12 }
-        val cleanPayer = payer?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.length >= 2 }
-        val cleanBody = normalizeSnapshotLine(bodyPreview).take(120)
+    ): Boolean {
+        return synchronized(stateLock) {
+            if (sbnKey.isNullOrBlank()) return@synchronized false
+            val now = System.currentTimeMillis()
+            val key = normalizeSnapshotLine(sbnKey)
+            val cleanUtr = utr?.takeIf { it.length == 12 }
+            val cleanPayer = payer?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.length >= 2 }
+            val cleanBody = normalizeSnapshotLine(bodyPreview).take(120)
 
-        val prev = lastPaymentBySbnKey[key]
-        if (prev != null && (now - prev.timestamp) < 30_000L && prev.amount == amountStr && prev.isCredit == isCredit) {
-            val sameUtr = cleanUtr != null && prev.utr == cleanUtr
-            val sameWhen = notifWhen > 0L && prev.notifWhen > 0L && abs(notifWhen - prev.notifWhen) <= 2_000L
-            val enrichedText = prev.bodyPreview.length >= 8 && cleanBody.length > prev.bodyPreview.length &&
-                cleanBody.contains(prev.bodyPreview, ignoreCase = true) && (now - prev.timestamp) < 15_000L
-            val enrichedPayer = prev.payerKey == null && cleanPayer != null &&
-                (sameWhen || enrichedText || (now - prev.timestamp) < 4_000L)
-            val utrCompatible = prev.utr == null || cleanUtr == null || prev.utr == cleanUtr
-            val payerCompatible = PaymentParser.arePayersCompatible(prev.payerKey, cleanPayer)
-            if (utrCompatible && payerCompatible && (sameUtr || sameWhen || enrichedPayer || enrichedText)) {
-                lastPaymentBySbnKey[key] = prev.copy(
-                    payerKey = prev.payerKey ?: cleanPayer,
-                    utr = prev.utr ?: cleanUtr,
-                    bodyPreview = if (cleanBody.length > prev.bodyPreview.length) cleanBody else prev.bodyPreview
-                )
-                return true
+            val prev = lastPaymentBySbnKey[key]
+            if (prev != null && (now - prev.timestamp) < 30_000L && prev.amount == amountStr && prev.isCredit == isCredit) {
+                val sameUtr = cleanUtr != null && prev.utr == cleanUtr
+                val sameWhen = notifWhen > 0L && prev.notifWhen > 0L && abs(notifWhen - prev.notifWhen) <= 2_000L
+                val enrichedText = prev.bodyPreview.length >= 8 && cleanBody.length > prev.bodyPreview.length &&
+                    cleanBody.contains(prev.bodyPreview, ignoreCase = true) && (now - prev.timestamp) < 15_000L
+                val enrichedPayer = prev.payerKey == null && cleanPayer != null &&
+                    (sameWhen || enrichedText || (now - prev.timestamp) < 4_000L)
+                val utrCompatible = prev.utr == null || cleanUtr == null || prev.utr == cleanUtr
+                val payerCompatible = PaymentParser.arePayersCompatible(prev.payerKey, cleanPayer)
+                if (utrCompatible && payerCompatible && (sameUtr || sameWhen || enrichedPayer || enrichedText)) {
+                    lastPaymentBySbnKey[key] = prev.copy(
+                        payerKey = prev.payerKey ?: cleanPayer,
+                        utr = prev.utr ?: cleanUtr,
+                        bodyPreview = if (cleanBody.length > prev.bodyPreview.length) cleanBody else prev.bodyPreview
+                    )
+                    return@synchronized true
+                }
             }
+            lastPaymentBySbnKey[key] = LastSbnPayment(amountStr, isCredit, cleanPayer, cleanUtr, notifWhen, cleanBody, now)
+            if (lastPaymentBySbnKey.size > 25) lastPaymentBySbnKey.remove(lastPaymentBySbnKey.keys.iterator().next())
+            false
         }
-        lastPaymentBySbnKey[key] = LastSbnPayment(amountStr, isCredit, cleanPayer, cleanUtr, notifWhen, cleanBody, now)
-        if (lastPaymentBySbnKey.size > 25) lastPaymentBySbnKey.remove(lastPaymentBySbnKey.keys.iterator().next())
-        return false
     }
 
     private fun loadInboxSnapshotsLocked(prefs: SharedPreferences) {
@@ -373,72 +383,78 @@ object PaymentHelper {
         prefs.edit().putString("inbox_snapshots_v1", serialized).apply()
     }
 
-    fun clearInboxSnapshot(context: Context, sbnKey: String?) = synchronized(stateLock) {
-        if (sbnKey.isNullOrBlank()) return@synchronized
-        val prefs = runtimePrefs(context)
-        loadInboxSnapshotsLocked(prefs)
-        val key = normalizeSnapshotLine(sbnKey)
-        lastPaymentBySbnKey.remove(key)
-        lastInboxWhenByKey.remove(key)
-        if (lastInboxLinesByKey.remove(key) != null) persistInboxSnapshotsLocked(prefs)
+    fun clearInboxSnapshot(context: Context, sbnKey: String?) {
+        synchronized(stateLock) {
+            if (sbnKey.isNullOrBlank()) return@synchronized
+            val prefs = runtimePrefs(context)
+            loadInboxSnapshotsLocked(prefs)
+            val key = normalizeSnapshotLine(sbnKey)
+            lastPaymentBySbnKey.remove(key)
+            lastInboxWhenByKey.remove(key)
+            if (lastInboxLinesByKey.remove(key) != null) persistInboxSnapshotsLocked(prefs)
+        }
     }
 
-    fun seedInboxSnapshot(context: Context, sbnKey: String?, singleLine: String) = synchronized(stateLock) {
-        val cleaned = normalizeSnapshotLine(singleLine)
-        if (sbnKey.isNullOrBlank() || cleaned.isEmpty()) return@synchronized
-        val prefs = runtimePrefs(context)
-        loadInboxSnapshotsLocked(prefs)
-        lastInboxLinesByKey[normalizeSnapshotLine(sbnKey)] = listOf(cleaned)
-        if (lastInboxLinesByKey.size > 20) lastInboxLinesByKey.remove(lastInboxLinesByKey.keys.iterator().next())
-        persistInboxSnapshotsLocked(prefs)
+    fun seedInboxSnapshot(context: Context, sbnKey: String?, singleLine: String) {
+        synchronized(stateLock) {
+            val cleaned = normalizeSnapshotLine(singleLine)
+            if (sbnKey.isNullOrBlank() || cleaned.isEmpty()) return@synchronized
+            val prefs = runtimePrefs(context)
+            loadInboxSnapshotsLocked(prefs)
+            lastInboxLinesByKey[normalizeSnapshotLine(sbnKey)] = listOf(cleaned)
+            if (lastInboxLinesByKey.size > 20) lastInboxLinesByKey.remove(lastInboxLinesByKey.keys.iterator().next())
+            persistInboxSnapshotsLocked(prefs)
+        }
     }
 
     internal fun extractNewSmsMessagingLines(
         context: Context, sbnKey: String?, entries: List<SmsMessagingLine>
-    ): List<SmsMessagingLine> = synchronized(stateLock) {
-        if (sbnKey.isNullOrBlank() || entries.isEmpty()) return emptyList()
-        val now = System.currentTimeMillis()
-        val prefs = runtimePrefs(context)
-        loadInboxSnapshotsLocked(prefs)
-        val key = normalizeSnapshotLine(sbnKey)
-        val previous = lastInboxLinesByKey[key]
-        val normalized = entries.mapNotNull { entry ->
-            val cleanText = normalizeSnapshotLine(entry.text)
-            if (cleanText.isEmpty()) null else SmsMessagingLine(normalizeSnapshotLine(entry.sender), cleanText, entry.time)
-        }
-        if (normalized.isEmpty()) return emptyList()
-        val currentTokens = normalized.map { e -> if (e.time > 0L) "${e.time}|${e.text}" else e.text }
-        lastInboxLinesByKey[key] = currentTokens
-        if (lastInboxLinesByKey.size > 20) lastInboxLinesByKey.remove(lastInboxLinesByKey.keys.iterator().next())
-        persistInboxSnapshotsLocked(prefs)
+    ): List<SmsMessagingLine> {
+        return synchronized(stateLock) {
+            if (sbnKey.isNullOrBlank() || entries.isEmpty()) return@synchronized emptyList()
+            val now = System.currentTimeMillis()
+            val prefs = runtimePrefs(context)
+            loadInboxSnapshotsLocked(prefs)
+            val key = normalizeSnapshotLine(sbnKey)
+            val previous = lastInboxLinesByKey[key]
+            val normalized = entries.mapNotNull { entry ->
+                val cleanText = normalizeSnapshotLine(entry.text)
+                if (cleanText.isEmpty()) null else SmsMessagingLine(normalizeSnapshotLine(entry.sender), cleanText, entry.time)
+            }
+            if (normalized.isEmpty()) return@synchronized emptyList()
+            val currentTokens = normalized.map { e -> if (e.time > 0L) "${e.time}|${e.text}" else e.text }
+            lastInboxLinesByKey[key] = currentTokens
+            if (lastInboxLinesByKey.size > 20) lastInboxLinesByKey.remove(lastInboxLinesByKey.keys.iterator().next())
+            persistInboxSnapshotsLocked(prefs)
 
-        if (previous == null) {
-            val recent = normalized.filter { it.time > 0L && (now - it.time) <= 120_000L }
-            return when {
-                recent.isNotEmpty() -> recent.takeLast(3)
-                normalized.last().time == 0L -> listOf(normalized.last())
-                else -> emptyList()
-            }
-        }
-        val prevSet = previous.toMutableList()
-        val added = mutableListOf<SmsMessagingLine>()
-        for (i in normalized.indices) {
-            val exactIdx = prevSet.indexOf(currentTokens[i])
-            if (exactIdx >= 0) {
-                prevSet.removeAt(exactIdx)
-                continue
-            }
-            val entry = normalized[i]
-            if (entry.time == 0L) {
-                val plainIdx = prevSet.indexOfFirst { it.substringAfter("|") == entry.text }
-                if (plainIdx >= 0) {
-                    prevSet.removeAt(plainIdx)
-                    continue
+            if (previous == null) {
+                val recent = normalized.filter { it.time > 0L && (now - it.time) <= 120_000L }
+                return@synchronized when {
+                    recent.isNotEmpty() -> recent.takeLast(3)
+                    normalized.last().time == 0L -> listOf(normalized.last())
+                    else -> emptyList()
                 }
             }
-            if (entry.time == 0L || (now - entry.time) <= 600_000L) added.add(entry)
+            val prevSet = previous.toMutableList()
+            val added = mutableListOf<SmsMessagingLine>()
+            for (i in normalized.indices) {
+                val exactIdx = prevSet.indexOf(currentTokens[i])
+                if (exactIdx >= 0) {
+                    prevSet.removeAt(exactIdx)
+                    continue
+                }
+                val entry = normalized[i]
+                if (entry.time == 0L) {
+                    val plainIdx = prevSet.indexOfFirst { it.substringAfter("|") == entry.text }
+                    if (plainIdx >= 0) {
+                        prevSet.removeAt(plainIdx)
+                        continue
+                    }
+                }
+                if (entry.time == 0L || (now - entry.time) <= 600_000L) added.add(entry)
+            }
+            added
         }
-        return added
     }
 
     fun extractNewInboxLines(
@@ -447,76 +463,78 @@ object PaymentHelper {
         textLines: Array<CharSequence>?,
         notifWhen: Long = 0L,
         isSmsNotif: Boolean = false
-    ): List<String>? = synchronized(stateLock) {
-        if (sbnKey.isNullOrBlank() || textLines.isNullOrEmpty()) return null
-        val current = textLines.map { normalizeSnapshotLine(it.toString()) }.filter { it.isNotEmpty() }
-        if (current.isEmpty()) return null
-        val prefs = runtimePrefs(context)
-        loadInboxSnapshotsLocked(prefs)
-        val key = normalizeSnapshotLine(sbnKey)
-        val previous = lastInboxLinesByKey[key]
-        val prevWhen = lastInboxWhenByKey[key] ?: 0L
-        lastInboxLinesByKey[key] = current
-        if (notifWhen > 0L) lastInboxWhenByKey[key] = notifWhen
-        if (lastInboxLinesByKey.size > 20) {
-            val oldest = lastInboxLinesByKey.keys.iterator().next()
-            lastInboxLinesByKey.remove(oldest)
-            lastInboxWhenByKey.remove(oldest)
-        }
-        persistInboxSnapshotsLocked(prefs)
+    ): List<String>? {
+        return synchronized(stateLock) {
+            if (sbnKey.isNullOrBlank() || textLines.isNullOrEmpty()) return@synchronized null
+            val current = textLines.map { normalizeSnapshotLine(it.toString()) }.filter { it.isNotEmpty() }
+            if (current.isEmpty()) return@synchronized null
+            val prefs = runtimePrefs(context)
+            loadInboxSnapshotsLocked(prefs)
+            val key = normalizeSnapshotLine(sbnKey)
+            val previous = lastInboxLinesByKey[key]
+            val prevWhen = lastInboxWhenByKey[key] ?: 0L
+            lastInboxLinesByKey[key] = current
+            if (notifWhen > 0L) lastInboxWhenByKey[key] = notifWhen
+            if (lastInboxLinesByKey.size > 20) {
+                val oldest = lastInboxLinesByKey.keys.iterator().next()
+                lastInboxLinesByKey.remove(oldest)
+                lastInboxWhenByKey.remove(oldest)
+            }
+            persistInboxSnapshotsLocked(prefs)
 
-        if (previous == null) return null
-        if (current == previous) {
-            return if (notifWhen > 0L && prevWhen > 0L && (notifWhen - prevWhen) >= 4_000L) {
-                listOf(if (isSmsNotif) current.last() else current.first())
-            } else {
-                emptyList()
+            if (previous == null) return@synchronized null
+            if (current == previous) {
+                return@synchronized if (notifWhen > 0L && prevWhen > 0L && (notifWhen - prevWhen) >= 4_000L) {
+                    listOf(if (isSmsNotif) current.last() else current.first())
+                } else {
+                    emptyList()
+                }
             }
+            if (previous.size >= 2 && current.size == previous.size) {
+                if (previous.drop(1) == current.dropLast(1)) return@synchronized listOf(current.last())
+                if (previous.dropLast(1) == current.drop(1)) return@synchronized listOf(current.first())
+            }
+            val remainingPrev = previous.toMutableList()
+            val unmatched = mutableListOf<Int>()
+            fun canonicalWords(s: String) =
+                PaymentParser.normalizeMessageText(s).lowercase(Locale.ROOT)
+                    .replace(Regex("[^\\p{L}\\p{M}0-9]+"), " ").trim()
+            for (i in current.indices) {
+                val line = current[i]
+                val exactIdx = remainingPrev.indexOf(line)
+                if (exactIdx >= 0) {
+                    remainingPrev.removeAt(exactIdx)
+                    continue
+                }
+                val canonLine = canonicalWords(line)
+                val canonIdx = remainingPrev.indexOfFirst { canonicalWords(it) == canonLine }
+                if (canonIdx >= 0) {
+                    remainingPrev.removeAt(canonIdx)
+                    continue
+                }
+                unmatched.add(i)
+            }
+            val added = mutableListOf<String>()
+            for (i in unmatched) {
+                val line = current[i]
+                val lineAmt = PaymentParser.extractAmount(line)
+                val linePayer = PaymentParser.extractPayerName("", line)?.lowercase(Locale.ROOT)
+                val fuzzyIdx = remainingPrev.indexOfFirst { prev ->
+                    val prevPayer = PaymentParser.extractPayerName("", prev)?.lowercase(Locale.ROOT)
+                    if (!PaymentParser.arePayersCompatible(linePayer, prevPayer)) return@indexOfFirst false
+                    val prevAmt = PaymentParser.extractAmount(prev)
+                    val sameAmtAndPayer = lineAmt != null && lineAmt == prevAmt && linePayer != null && prevPayer != null
+                    val containsMatch = line.contains(prev, ignoreCase = true) || prev.contains(line, ignoreCase = true)
+                    sameAmtAndPayer || (prev.length >= 6 && containsMatch) || (lineAmt != null && lineAmt == prevAmt && containsMatch)
+                }
+                if (fuzzyIdx >= 0) {
+                    remainingPrev.removeAt(fuzzyIdx)
+                    continue
+                }
+                added.add(line)
+            }
+            added
         }
-        if (previous.size >= 2 && current.size == previous.size) {
-            if (previous.drop(1) == current.dropLast(1)) return listOf(current.last())
-            if (previous.dropLast(1) == current.drop(1)) return listOf(current.first())
-        }
-        val remainingPrev = previous.toMutableList()
-        val unmatched = mutableListOf<Int>()
-        fun canonicalWords(s: String) =
-            PaymentParser.normalizeMessageText(s).lowercase(Locale.ROOT)
-                .replace(Regex("[^\\p{L}\\p{M}0-9]+"), " ").trim()
-        for (i in current.indices) {
-            val line = current[i]
-            val exactIdx = remainingPrev.indexOf(line)
-            if (exactIdx >= 0) {
-                remainingPrev.removeAt(exactIdx)
-                continue
-            }
-            val canonLine = canonicalWords(line)
-            val canonIdx = remainingPrev.indexOfFirst { canonicalWords(it) == canonLine }
-            if (canonIdx >= 0) {
-                remainingPrev.removeAt(canonIdx)
-                continue
-            }
-            unmatched.add(i)
-        }
-        val added = mutableListOf<String>()
-        for (i in unmatched) {
-            val line = current[i]
-            val lineAmt = PaymentParser.extractAmount(line)
-            val linePayer = PaymentParser.extractPayerName("", line)?.lowercase(Locale.ROOT)
-            val fuzzyIdx = remainingPrev.indexOfFirst { prev ->
-                val prevPayer = PaymentParser.extractPayerName("", prev)?.lowercase(Locale.ROOT)
-                if (!PaymentParser.arePayersCompatible(linePayer, prevPayer)) return@indexOfFirst false
-                val prevAmt = PaymentParser.extractAmount(prev)
-                val sameAmtAndPayer = lineAmt != null && lineAmt == prevAmt && linePayer != null && prevPayer != null
-                val containsMatch = line.contains(prev, ignoreCase = true) || prev.contains(line, ignoreCase = true)
-                sameAmtAndPayer || (prev.length >= 6 && containsMatch) || (lineAmt != null && lineAmt == prevAmt && containsMatch)
-            }
-            if (fuzzyIdx >= 0) {
-                remainingPrev.removeAt(fuzzyIdx)
-                continue
-            }
-            added.add(line)
-        }
-        return added
     }
 
     private fun persistDedupeLocked(prefs: SharedPreferences) {
@@ -529,92 +547,94 @@ object PaymentHelper {
     fun shouldSkipDuplicate(
         context: Context, amountStr: String, isCredit: Boolean,
         providerFamily: String, channelBit: Int, utr: String? = null, payer: String? = null
-    ): Boolean = synchronized(stateLock) {
-        val cleanUtr = utr?.takeIf { it.length == 12 }
-        val db = SoundboxDatabase.getInstance(context)
-        if (cleanUtr != null && db.hasRecentUtr(cleanUtr, isCredit)) return true
+    ): Boolean {
+        return synchronized(stateLock) {
+            val cleanUtr = utr?.takeIf { it.length == 12 }
+            val db = SoundboxDatabase.getInstance(context)
+            if (cleanUtr != null && db.hasRecentUtr(cleanUtr, isCredit)) return@synchronized true
 
-        val prefs = runtimePrefs(context)
-        val now = System.currentTimeMillis()
-        if (!dedupeLoaded) {
-            dedupeLoaded = true
-            val raw = prefs.getString("recent_dedupe_v6", "") ?: ""
-            if (raw.isNotBlank()) {
-                raw.split(";").forEach { entry ->
-                    val p = entry.split("|")
-                    if (p.size == 7) {
-                        val ts = p[3].toLongOrNull() ?: 0L
-                        val mask = p[4].toIntOrNull() ?: 0
-                        val fams = p[2].split(",").filter { it.isNotBlank() }.toMutableSet()
-                        if (now - ts < 120_000L && mask > 0 && fams.isNotEmpty()) {
-                            recentDedupeList.add(DedupeRecord(p[0], p[1] == "C", fams, ts, mask, p[5].ifBlank { null }, p[6].ifBlank { null }))
+            val prefs = runtimePrefs(context)
+            val now = System.currentTimeMillis()
+            if (!dedupeLoaded) {
+                dedupeLoaded = true
+                val raw = prefs.getString("recent_dedupe_v6", "") ?: ""
+                if (raw.isNotBlank()) {
+                    raw.split(";").forEach { entry ->
+                        val p = entry.split("|")
+                        if (p.size == 7) {
+                            val ts = p[3].toLongOrNull() ?: 0L
+                            val mask = p[4].toIntOrNull() ?: 0
+                            val fams = p[2].split(",").filter { it.isNotBlank() }.toMutableSet()
+                            if (now - ts < 120_000L && mask > 0 && fams.isNotEmpty()) {
+                                recentDedupeList.add(DedupeRecord(p[0], p[1] == "C", fams, ts, mask, p[5].ifBlank { null }, p[6].ifBlank { null }))
+                            }
                         }
                     }
                 }
             }
-        }
-        recentDedupeList.removeAll { now - it.timestamp >= 120_000L }
-        val cleanFamily = providerFamily.replace("|", "").replace(";", "").replace(",", "")
-        val cleanPayerKey = payer?.trim()?.lowercase(Locale.ROOT)?.replace("|", "")?.replace(";", "")?.replace(",", "")?.takeIf { it.length >= 2 }
+            recentDedupeList.removeAll { now - it.timestamp >= 120_000L }
+            val cleanFamily = providerFamily.replace("|", "").replace(";", "").replace(",", "")
+            val cleanPayerKey = payer?.trim()?.lowercase(Locale.ROOT)?.replace("|", "")?.replace(";", "")?.replace(",", "")?.takeIf { it.length >= 2 }
 
-        if (cleanUtr != null) {
-            val utrMatch = recentDedupeList.firstOrNull { it.utr == cleanUtr && it.isCredit == isCredit }
-            if (utrMatch != null) {
-                utrMatch.channelMask = utrMatch.channelMask or channelBit
-                utrMatch.providerFamilies.add(cleanFamily)
-                db.recordSeenUtr(cleanUtr, isCredit)
+            if (cleanUtr != null) {
+                val utrMatch = recentDedupeList.firstOrNull { it.utr == cleanUtr && it.isCredit == isCredit }
+                if (utrMatch != null) {
+                    utrMatch.channelMask = utrMatch.channelMask or channelBit
+                    utrMatch.providerFamilies.add(cleanFamily)
+                    db.recordSeenUtr(cleanUtr, isCredit)
+                    persistDedupeLocked(prefs)
+                    return@synchronized true
+                }
+            }
+
+            val sameProviderMatch = recentDedupeList.firstOrNull {
+                val utrOk = it.utr == null || cleanUtr == null || it.utr == cleanUtr
+                val payerOk = PaymentParser.arePayersCompatible(it.payerKey, cleanPayerKey)
+                utrOk && payerOk && it.amount == amountStr && it.isCredit == isCredit &&
+                    cleanFamily in it.providerFamilies && (now - it.timestamp) < 6_000L
+            }
+            if (sameProviderMatch != null) {
+                sameProviderMatch.channelMask = sameProviderMatch.channelMask or channelBit
+                if (sameProviderMatch.utr == null && cleanUtr != null) sameProviderMatch.utr = cleanUtr
+                if (sameProviderMatch.payerKey == null && cleanPayerKey != null) sameProviderMatch.payerKey = cleanPayerKey
+                if (cleanUtr != null) {
+                    db.recordSeenUtr(cleanUtr, isCredit)
+                    db.attachUtrToRecentPayment(amountStr, isCredit, cleanUtr)
+                }
                 persistDedupeLocked(prefs)
-                return true
+                return@synchronized true
             }
-        }
 
-        val sameProviderMatch = recentDedupeList.firstOrNull {
-            val utrOk = it.utr == null || cleanUtr == null || it.utr == cleanUtr
-            val payerOk = PaymentParser.arePayersCompatible(it.payerKey, cleanPayerKey)
-            utrOk && payerOk && it.amount == amountStr && it.isCredit == isCredit &&
-                cleanFamily in it.providerFamilies && (now - it.timestamp) < 6_000L
-        }
-        if (sameProviderMatch != null) {
-            sameProviderMatch.channelMask = sameProviderMatch.channelMask or channelBit
-            if (sameProviderMatch.utr == null && cleanUtr != null) sameProviderMatch.utr = cleanUtr
-            if (sameProviderMatch.payerKey == null && cleanPayerKey != null) sameProviderMatch.payerKey = cleanPayerKey
-            if (cleanUtr != null) {
-                db.recordSeenUtr(cleanUtr, isCredit)
-                db.attachUtrToRecentPayment(amountStr, isCredit, cleanUtr)
+            val crossMatch = recentDedupeList.firstOrNull {
+                val utrOk = it.utr == null || cleanUtr == null || it.utr == cleanUtr
+                val payerOk = PaymentParser.arePayersCompatible(it.payerKey, cleanPayerKey)
+                val sameUtr = cleanUtr != null && it.utr == cleanUtr
+                val isDifferentUpiApps = ((channelBit == CHANNEL_UPI && (it.channelMask and CHANNEL_MERCHANT_UPI) != 0) ||
+                    (channelBit == CHANNEL_MERCHANT_UPI && (it.channelMask and CHANNEL_UPI) != 0)) &&
+                    cleanFamily !in it.providerFamilies
+                if (isDifferentUpiApps && !sameUtr) return@firstOrNull false
+                val windowMs = if (sameUtr || (it.payerKey != null && cleanPayerKey != null && payerOk)) 45_000L else 15_000L
+                utrOk && payerOk && it.amount == amountStr && it.isCredit == isCredit &&
+                    (it.channelMask and channelBit) == 0 && (now - it.timestamp) < windowMs
             }
+            if (crossMatch != null) {
+                crossMatch.channelMask = crossMatch.channelMask or channelBit
+                crossMatch.providerFamilies.add(cleanFamily)
+                if (crossMatch.utr == null && cleanUtr != null) crossMatch.utr = cleanUtr
+                if (crossMatch.payerKey == null && cleanPayerKey != null) crossMatch.payerKey = cleanPayerKey
+                if (cleanUtr != null) {
+                    db.recordSeenUtr(cleanUtr, isCredit)
+                    db.attachUtrToRecentPayment(amountStr, isCredit, cleanUtr)
+                }
+                persistDedupeLocked(prefs)
+                return@synchronized true
+            }
+
+            recentDedupeList.add(DedupeRecord(amountStr, isCredit, mutableSetOf(cleanFamily), now, channelBit, cleanUtr, cleanPayerKey))
+            if (recentDedupeList.size > 20) recentDedupeList.removeAt(0)
             persistDedupeLocked(prefs)
-            return true
+            false
         }
-
-        val crossMatch = recentDedupeList.firstOrNull {
-            val utrOk = it.utr == null || cleanUtr == null || it.utr == cleanUtr
-            val payerOk = PaymentParser.arePayersCompatible(it.payerKey, cleanPayerKey)
-            val sameUtr = cleanUtr != null && it.utr == cleanUtr
-            val isDifferentUpiApps = ((channelBit == CHANNEL_UPI && (it.channelMask and CHANNEL_MERCHANT_UPI) != 0) ||
-                (channelBit == CHANNEL_MERCHANT_UPI && (it.channelMask and CHANNEL_UPI) != 0)) &&
-                cleanFamily !in it.providerFamilies
-            if (isDifferentUpiApps && !sameUtr) return@firstOrNull false
-            val windowMs = if (sameUtr || (it.payerKey != null && cleanPayerKey != null && payerOk)) 45_000L else 15_000L
-            utrOk && payerOk && it.amount == amountStr && it.isCredit == isCredit &&
-                (it.channelMask and channelBit) == 0 && (now - it.timestamp) < windowMs
-        }
-        if (crossMatch != null) {
-            crossMatch.channelMask = crossMatch.channelMask or channelBit
-            crossMatch.providerFamilies.add(cleanFamily)
-            if (crossMatch.utr == null && cleanUtr != null) crossMatch.utr = cleanUtr
-            if (crossMatch.payerKey == null && cleanPayerKey != null) crossMatch.payerKey = cleanPayerKey
-            if (cleanUtr != null) {
-                db.recordSeenUtr(cleanUtr, isCredit)
-                db.attachUtrToRecentPayment(amountStr, isCredit, cleanUtr)
-            }
-            persistDedupeLocked(prefs)
-            return true
-        }
-
-        recentDedupeList.add(DedupeRecord(amountStr, isCredit, mutableSetOf(cleanFamily), now, channelBit, cleanUtr, cleanPayerKey))
-        if (recentDedupeList.size > 20) recentDedupeList.removeAt(0)
-        persistDedupeLocked(prefs)
-        return false
     }
 
     private fun dateStringOffset(daysOffset: Int): String {
