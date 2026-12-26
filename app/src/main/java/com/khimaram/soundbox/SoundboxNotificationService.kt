@@ -108,21 +108,32 @@ object PaymentHelper {
     private val lastPaymentBySbnKey = LinkedHashMap<String, LastSbnPayment>()
     private val diagnosticEntries = ArrayDeque<DiagnosticEntry>()
 
-    fun runBackground(block: () -> Unit) = ioExecutor.execute(block)
+    fun runBackground(block: () -> Unit) {
+        ioExecutor.execute(block)
+    }
+
     fun postMain(block: () -> Unit) {
         mainHandler.post(block)
     }
 
-    fun normalizeMessageText(input: String): String = PaymentParser.normalizeMessageText(input)
-    fun normalizeAmount(raw: String): String = PaymentParser.normalizeAmount(raw)
-    fun playJingleAndThen(context: Context, onFinished: () -> Unit) =
-        SoundboxSpeaker.playJingleAndThen(context, onFinished)
+    fun normalizeMessageText(input: String): String {
+        return PaymentParser.normalizeMessageText(input)
+    }
 
-    fun getSourceMode(context: Context): SourceMode =
-        SourceMode.fromName(
+    fun normalizeAmount(raw: String): String {
+        return PaymentParser.normalizeAmount(raw)
+    }
+
+    fun playJingleAndThen(context: Context, onFinished: () -> Unit) {
+        SoundboxSpeaker.playJingleAndThen(context, onFinished)
+    }
+
+    fun getSourceMode(context: Context): SourceMode {
+        return SourceMode.fromName(
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getString("source_mode", SourceMode.FULL.name)
         )
+    }
 
     fun setSourceMode(context: Context, mode: SourceMode) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -131,8 +142,9 @@ object PaymentHelper {
         updateForegroundNotificationIfConnected(context)
     }
 
-    private fun runtimePrefs(context: Context): SharedPreferences =
-        context.applicationContext.getSharedPreferences(RUNTIME_PREFS, Context.MODE_PRIVATE)
+    private fun runtimePrefs(context: Context): SharedPreferences {
+        return context.applicationContext.getSharedPreferences(RUNTIME_PREFS, Context.MODE_PRIVATE)
+    }
 
     private fun loadDiagLocked(prefs: SharedPreferences) {
         if (diagLoaded) return
@@ -191,11 +203,13 @@ object PaymentHelper {
         }
     }
 
-    fun getQuietStart(context: Context): Int =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("quiet_start", 22)
+    fun getQuietStart(context: Context): Int {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("quiet_start", 22)
+    }
 
-    fun getQuietEnd(context: Context): Int =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("quiet_end", 6)
+    fun getQuietEnd(context: Context): Int {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("quiet_end", 6)
+    }
 
     fun isQuietHours(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -206,20 +220,25 @@ object PaymentHelper {
         return if (startHour <= endHour) hour in startHour until endHour else hour >= startHour || hour < endHour
     }
 
-    fun isVoiceAlertEnabled(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("enabled", true)
+    fun isVoiceAlertEnabled(context: Context): Boolean {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("enabled", true)
+    }
 
-    fun isCreditOnlyMode(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("credit_only", true)
+    fun isCreditOnlyMode(context: Context): Boolean {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("credit_only", true)
+    }
 
-    fun isAnnouncePayerEnabled(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("announce_payer", true)
+    fun isAnnouncePayerEnabled(context: Context): Boolean {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("announce_payer", true)
+    }
 
-    private fun hashPin(pin: String): String = try {
-        MessageDigest.getInstance("SHA-256").digest("kr_sb_v5:$pin".toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
-    } catch (_: Exception) {
-        pin
+    private fun hashPin(pin: String): String {
+        return try {
+            MessageDigest.getInstance("SHA-256").digest("kr_sb_v5:$pin".toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+        } catch (_: Exception) {
+            pin
+        }
     }
 
     private fun hashRecoveryCode(code: String): String {
@@ -239,9 +258,10 @@ object PaymentHelper {
             !prefs.getString("app_pin", "").isNullOrEmpty()
     }
 
-    fun hasRecoveryCode(context: Context): Boolean =
-        !context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    fun hasRecoveryCode(context: Context): Boolean {
+        return !context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString("app_pin_recovery_hash", "").isNullOrEmpty()
+    }
 
     fun verifyPin(context: Context, input: String): Boolean {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -321,8 +341,9 @@ object PaymentHelper {
         }
     }
 
-    private fun normalizeSnapshotLine(raw: String): String =
-        raw.replace(Regex("[\\t\\r\\n]+"), " ").replace(Regex("\\s+"), " ").trim()
+    private fun normalizeSnapshotLine(raw: String): String {
+        return raw.replace(Regex("[\\t\\r\\n]+"), " ").replace(Regex("\\s+"), " ").trim()
+    }
 
     fun shouldSkipUpdatedSameNotification(
         sbnKey: String?, notifWhen: Long, amountStr: String,
@@ -496,9 +517,10 @@ object PaymentHelper {
             }
             val remainingPrev = previous.toMutableList()
             val unmatched = mutableListOf<Int>()
-            fun canonicalWords(s: String) =
-                PaymentParser.normalizeMessageText(s).lowercase(Locale.ROOT)
+            fun canonicalWords(s: String): String {
+                return PaymentParser.normalizeMessageText(s).lowercase(Locale.ROOT)
                     .replace(Regex("[^\\p{L}\\p{M}0-9]+"), " ").trim()
+            }
             for (i in current.indices) {
                 val line = current[i]
                 val exactIdx = remainingPrev.indexOf(line)
@@ -672,15 +694,21 @@ object PaymentHelper {
         }
     }
 
-    fun getDashboardStats(context: Context): Array<String> =
-        SoundboxDatabase.getInstance(context).getDashboardStats(dateStringOffset(0), dateStringOffset(-1))
+    fun getDashboardStats(context: Context): Array<String> {
+        return SoundboxDatabase.getInstance(context).getDashboardStats(dateStringOffset(0), dateStringOffset(-1))
+    }
 
-    fun getHistory(context: Context): String = SoundboxDatabase.getInstance(context).getRecentHistory(50)
+    fun getHistory(context: Context): String {
+        return SoundboxDatabase.getInstance(context).getRecentHistory(50)
+    }
 
-    fun searchHistory(context: Context, query: String): String =
-        SoundboxDatabase.getInstance(context).searchPayments(query)
+    fun searchHistory(context: Context, query: String): String {
+        return SoundboxDatabase.getInstance(context).searchPayments(query)
+    }
 
-    fun getCsvLog(context: Context): String = SoundboxDatabase.getInstance(context).exportCsv(1000)
+    fun getCsvLog(context: Context): String {
+        return SoundboxDatabase.getInstance(context).exportCsv(1000)
+    }
 
     fun buildDailySummaryText(context: Context): String {
         val stats = getDashboardStats(context)
@@ -715,11 +743,12 @@ object PaymentHelper {
         updateForegroundNotificationIfConnected(appCtx)
     }
 
-    fun getVoiceProfile(context: Context): VoiceProfile =
-        VoiceProfile.fromName(
+    fun getVoiceProfile(context: Context): VoiceProfile {
+        return VoiceProfile.fromName(
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getString("voice_profile", VoiceProfile.HINDI_NORMAL.name)
         )
+    }
 
     private fun formatAmountForSpeech(amountStr: String, isHindi: Boolean): String {
         val parts = amountStr.split(".")
@@ -951,39 +980,42 @@ class SoundboxNotificationService : NotificationListenerService() {
         super.onDestroy()
     }
 
-    private fun hasDirectReplyAction(notification: Notification): Boolean =
-        notification.actions?.any { it?.remoteInputs?.isNotEmpty() == true } == true
+    private fun hasDirectReplyAction(notification: Notification): Boolean {
+        return notification.actions?.any { it?.remoteInputs?.isNotEmpty() == true } == true
+    }
 
-    private fun extractSmsMessagingLines(extras: Bundle, fallbackTitle: String): List<SmsMessagingLine>? = try {
-        @Suppress("DEPRECATION")
-        val raw = extras.getParcelableArray(Notification.EXTRA_MESSAGES) ?: return null
-        if (raw.isEmpty()) return null
-        val now = System.currentTimeMillis()
-        val list = mutableListOf<SmsMessagingLine>()
-        val fallbackVerified = PaymentParser.isVerifiedBankSmsNotificationSender(fallbackTitle)
-        for (item in raw) {
-            val b = item as? Bundle ?: continue
-            val msgTime = b.getLong("time", 0L)
-            if (msgTime > 0L && (now - msgTime) > 600_000L) continue
-            val msgText = b.getCharSequence("text")?.toString()?.trim().orEmpty()
-            if (msgText.isEmpty()) continue
-            var senderName = b.getCharSequence("sender")?.toString()?.trim().orEmpty()
-            if (senderName.isEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                senderName = Api28SmsPersonHelper.extractSenderName(b)
+    private fun extractSmsMessagingLines(extras: Bundle, fallbackTitle: String): List<SmsMessagingLine>? {
+        return try {
+            @Suppress("DEPRECATION")
+            val raw = extras.getParcelableArray(Notification.EXTRA_MESSAGES) ?: return null
+            if (raw.isEmpty()) return null
+            val now = System.currentTimeMillis()
+            val list = mutableListOf<SmsMessagingLine>()
+            val fallbackVerified = PaymentParser.isVerifiedBankSmsNotificationSender(fallbackTitle)
+            for (item in raw) {
+                val b = item as? Bundle ?: continue
+                val msgTime = b.getLong("time", 0L)
+                if (msgTime > 0L && (now - msgTime) > 600_000L) continue
+                val msgText = b.getCharSequence("text")?.toString()?.trim().orEmpty()
+                if (msgText.isEmpty()) continue
+                var senderName = b.getCharSequence("sender")?.toString()?.trim().orEmpty()
+                if (senderName.isEmpty() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    senderName = Api28SmsPersonHelper.extractSenderName(b)
+                }
+                val senderLower = senderName.lowercase(Locale.ROOT)
+                val isSelf = senderLower == "you" || senderLower == "me" || senderLower == "आप"
+                val resolvedSender = when {
+                    isSelf -> senderName
+                    PaymentParser.isVerifiedBankSmsNotificationSender(senderName) -> senderName
+                    fallbackVerified -> fallbackTitle
+                    else -> senderName.ifBlank { fallbackTitle }
+                }
+                list.add(SmsMessagingLine(resolvedSender, msgText, msgTime))
             }
-            val senderLower = senderName.lowercase(Locale.ROOT)
-            val isSelf = senderLower == "you" || senderLower == "me" || senderLower == "आप"
-            val resolvedSender = when {
-                isSelf -> senderName
-                PaymentParser.isVerifiedBankSmsNotificationSender(senderName) -> senderName
-                fallbackVerified -> fallbackTitle
-                else -> senderName.ifBlank { fallbackTitle }
-            }
-            list.add(SmsMessagingLine(resolvedSender, msgText, msgTime))
+            list
+        } catch (_: Exception) {
+            null
         }
-        list
-    } catch (_: Exception) {
-        null
     }
 
     private fun stripVerifiedBankPrefix(raw: String): Pair<String, String>? {
@@ -998,47 +1030,51 @@ class SoundboxNotificationService : NotificationListenerService() {
         }
     }
 
-    private fun resolveProviderName(pkg: String): String = when {
-        pkg in smsNotifApps -> "SMS"
-        pkg.contains("phonepe") -> "PhonePe"
-        pkg.contains("paisa") -> "GPay"
-        pkg.contains("paytm") -> "Paytm"
-        pkg.contains("bharatpe") -> "BharatPe"
-        pkg.contains("postpe") -> "PostPe"
-        pkg.contains("npci") -> "BHIM"
-        pkg.contains("amazon") -> "AmazonPay"
-        pkg.contains("dreamplug") -> "CRED"
-        pkg.contains("navi") -> "Navi"
-        pkg.contains("super") -> "SuperMoney"
-        pkg.contains("mobikwik") -> "MobiKwik"
-        pkg.contains("freecharge") -> "Freecharge"
-        pkg.contains("fampay") -> "FamPay"
-        pkg.contains("shareapp") -> "Slice"
-        pkg.contains("sbi") -> "SBI Pay"
-        pkg.contains("hdfc") || pkg.contains("payzapp") -> "HDFC"
-        pkg.contains("icici") -> "ICICI"
-        pkg.contains("axis") -> "Axis"
-        pkg.contains("bankofbaroda") -> "BOB"
-        pkg.contains("pnb") || pkg == "com.Version1" -> "PNB"
-        pkg.contains("canara") -> "Canara"
-        pkg.contains("kbank") || pkg.contains("kotak") -> "Kotak"
-        pkg.contains("unionbank") -> "UnionBank"
-        pkg.contains("idfc") -> "IDFC"
-        pkg.contains("indus") -> "IndusInd"
-        pkg.contains("ippb") -> "IPPB"
-        pkg.contains("fedmobile") -> "Federal"
-        pkg.contains("airtel") -> "AirtelPay"
-        pkg.contains("jio") -> "JioPay"
-        else -> "UPI"
+    private fun resolveProviderName(pkg: String): String {
+        return when {
+            pkg in smsNotifApps -> "SMS"
+            pkg.contains("phonepe") -> "PhonePe"
+            pkg.contains("paisa") -> "GPay"
+            pkg.contains("paytm") -> "Paytm"
+            pkg.contains("bharatpe") -> "BharatPe"
+            pkg.contains("postpe") -> "PostPe"
+            pkg.contains("npci") -> "BHIM"
+            pkg.contains("amazon") -> "AmazonPay"
+            pkg.contains("dreamplug") -> "CRED"
+            pkg.contains("navi") -> "Navi"
+            pkg.contains("super") -> "SuperMoney"
+            pkg.contains("mobikwik") -> "MobiKwik"
+            pkg.contains("freecharge") -> "Freecharge"
+            pkg.contains("fampay") -> "FamPay"
+            pkg.contains("shareapp") -> "Slice"
+            pkg.contains("sbi") -> "SBI Pay"
+            pkg.contains("hdfc") || pkg.contains("payzapp") -> "HDFC"
+            pkg.contains("icici") -> "ICICI"
+            pkg.contains("axis") -> "Axis"
+            pkg.contains("bankofbaroda") -> "BOB"
+            pkg.contains("pnb") || pkg == "com.Version1" -> "PNB"
+            pkg.contains("canara") -> "Canara"
+            pkg.contains("kbank") || pkg.contains("kotak") -> "Kotak"
+            pkg.contains("unionbank") -> "UnionBank"
+            pkg.contains("idfc") -> "IDFC"
+            pkg.contains("indus") -> "IndusInd"
+            pkg.contains("ippb") -> "IPPB"
+            pkg.contains("fedmobile") -> "Federal"
+            pkg.contains("airtel") -> "AirtelPay"
+            pkg.contains("jio") -> "JioPay"
+            else -> "UPI"
+        }
     }
 
-    private fun resolveSourceKind(pkg: String): SourceKind = when {
-        pkg in smsNotifApps || pkg in bankApps -> SourceKind.BANK_SMS
-        pkg.contains("phonepe") -> SourceKind.PHONEPE
-        pkg.contains("paisa") -> SourceKind.GPAY
-        pkg.contains("paytm") -> SourceKind.PAYTM
-        pkg.contains("bharatpe") -> SourceKind.BHARATPE
-        else -> SourceKind.OTHER_UPI
+    private fun resolveSourceKind(pkg: String): SourceKind {
+        return when {
+            pkg in smsNotifApps || pkg in bankApps -> SourceKind.BANK_SMS
+            pkg.contains("phonepe") -> SourceKind.PHONEPE
+            pkg.contains("paisa") -> SourceKind.GPAY
+            pkg.contains("paytm") -> SourceKind.PAYTM
+            pkg.contains("bharatpe") -> SourceKind.BHARATPE
+            else -> SourceKind.OTHER_UPI
+        }
     }
 
     private fun processSinglePaymentText(
